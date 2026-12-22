@@ -18,9 +18,17 @@ branch carries the changes below.
 ## Packaging (new files)
 
 - `.github/workflows/release.yml`: av archives for Linux (static, x86-64
-  and ARM64) and macOS (x86-64 and ARM64), plus SHA256SUMS, and .deb, .rpm,
-  .apk and Arch packages with the man page. No Windows: termbox2 is POSIX
-  only.
+  and ARM64), macOS (x86-64 and ARM64, both built on the Intel runner)
+  and Windows (x64 and ARM64, since v0.4.0+20261025-av.2), plus
+  SHA256SUMS, and .deb, .rpm, .apk and Arch packages with the man page.
+- `asciiverse/win/termbox.h`, `asciiverse/build-windows.sh`: termbox2 is
+  POSIX only, so the Windows build compiles the game's unchanged sources
+  beside our own Windows console version of the part of termbox2's API
+  the game uses (start and stop, size, a cell buffer, print, keys with a
+  timeout), with termbox2's names and values. It draws with VT sequences
+  on the alternate screen and reads keys with `ReadConsoleInputW`;
+  colours, bold and the block characters are drawn as on Unix. Built in
+  MSYS2 with clang, linked statically: `sssnake.exe`.
 - `asciiverse/nfpm.yaml`: the system packages.
 - `asciiverse/record-preview.py`: records the catalog preview (the
   autopilot on a walled 30 by 24 board).

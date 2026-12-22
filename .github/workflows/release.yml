@@ -10,8 +10,10 @@
 # Tags look like v0.4.0+20261025-av.1: upstream's version (and the date of
 # the upstream commit, when it is past the release), then our packaging
 # release. Plain C with termbox2 in one header, no libraries. Linux builds
-# run in Alpine, so the binaries are static (musl). No Windows: termbox2 is
-# POSIX only.
+# run in Alpine, so the binaries are static (musl); both macOS targets on
+# the Intel runner. Windows x64 and ARM64: MSYS2 clang, with our Windows
+# console version of the termbox2 calls the game uses (asciiverse/win,
+# asciiverse/build-windows.sh), since termbox2 is POSIX only.
 
 name: release
 
@@ -86,7 +88,9 @@ jobs:
         include:
           - { target: x86_64-apple-darwin, arch: x86_64 }
           - { target: aarch64-apple-darwin, arch: arm64 }
-    runs-on: macos-15
+    # Intel runner for both: the arm64 ones were often not available,
+    # and -arch builds either architecture there
+    runs-on: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
@@ -112,8 +116,52 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-gnu, runner: windows-2025, sys: UCRT64, pkg: mingw-w64-ucrt-x86_64 }
+          - { target: aarch64-pc-windows-gnu, runner: windows-11-arm, sys: CLANGARM64, pkg: mingw-w64-clang-aarch64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.sys }}
+          update: false
+          install: git make patch zip ${{ matrix.pkg }}-clang
+
+      - name: Build
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          sh asciiverse/build-windows.sh
+          objdump -p out/sssnake.exe | sed -n "s/^[[:space:]]*DLL Name: /  /p"
+
+      - name: Package
+        run: |
+          mkdir -p stage dist
+          cp out/sssnake.exe LICENSE README.md docs/sssnake.1 stage/
+          (cd stage && zip -q -r "../dist/$ID-${{ matrix.target }}.zip" .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
